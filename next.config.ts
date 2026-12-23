@@ -18,9 +18,10 @@ const retiredPaths = [
 
 // 'unsafe-inline' is needed because Next.js inlines its bootstrap scripts, and nonces would
 // force the static page to render on every request. The page renders no user input.
+// 'wasm-unsafe-eval' lets the hero's 3D models be decompressed (WebAssembly only, not eval).
 const contentSecurityPolicy = [
   "default-src 'none'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self'",

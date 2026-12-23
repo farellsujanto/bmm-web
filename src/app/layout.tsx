@@ -8,9 +8,9 @@ const archivo = Archivo({
   axes: ['wdth'],
 });
 
-const title = 'BMM Parts | Software, Hardware, dan Procurement Otomasi Industri';
+const title = 'BMM Parts | Supplier Festo, SMC, Norgren, AirTAC, HIKRobot';
 const description =
-  'Otomasi pabrik satu pintu: program PLC, HMI, dan SCADA, panel kontrol dan pneumatik, serta pengadaan Festo, SMC, Norgren, AirTAC, dan HIKRobot.';
+  'Supplier pneumatik dan kamera industri di Indonesia, plus jasa program PLC, HMI, SCADA, dan panel kontrol. Kirim part number via WhatsApp untuk cek harga dan stok.';
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://bmmparts.co.id'),
