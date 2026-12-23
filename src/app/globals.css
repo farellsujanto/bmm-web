@@ -1,13 +1,48 @@
 @import "tailwindcss";
 
-/* Room for copy beside the picture; portrait tablets get the stacked phone layout. */
-@custom-variant wide (@media (min-width: 768px) and (min-aspect-ratio: 5/4));
+/* Room for copy beside the panel; everything else gets the stacked phone layout. */
+@custom-variant wide (@media (min-width: 640px) and (min-aspect-ratio: 5/4));
+@custom-variant short (@media (max-height: 519px));
 
 @theme inline {
   --font-sans: var(--font-archivo), system-ui, sans-serif;
+  /* From the logo: orange for highlights, navy for light, on black. */
+  --color-ink: #090a0c;
+  --color-brand: #f36c21;
+  --color-whatsapp: #25d366;
+  --color-navy: #2b4675;
 }
 
 body {
-  background: #000;
+  background: var(--color-ink);
   color: #fff;
+}
+
+h1,
+.display {
+  font-stretch: 112%;
+}
+
+:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* A pool of studio light, so the black housings keep their outline. */
+.stage-light {
+  background: radial-gradient(closest-side, var(--color-navy), transparent) center / 120% 110% no-repeat;
+}
+
+@media (min-width: 640px) and (min-aspect-ratio: 5/4) {
+  .stage-light {
+    background: radial-gradient(52% 72% at 69% 50%, var(--color-navy), transparent);
+  }
 }

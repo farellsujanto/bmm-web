@@ -47,8 +47,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   images: {
-    // The optimizer endpoint is public: only let it process the one image the page uses.
-    localPatterns: [{ pathname: '/hero/hero-tubing.webp', search: '' }],
+    // The optimizer endpoint is public: only let it process the images the page uses.
+    localPatterns: [{ pathname: '/produk/*.webp', search: '' }],
     qualities: [75],
   },
   async headers() {

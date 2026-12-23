@@ -5,11 +5,12 @@ import './globals.css';
 const archivo = Archivo({
   subsets: ['latin'],
   variable: '--font-archivo',
+  axes: ['wdth'],
 });
 
-const title = 'BMM Parts | Festo, SMC, Norgren, AirTAC, HIKRobot Indonesia';
+const title = 'BMM Parts | Software, Hardware, dan Procurement Otomasi Industri';
 const description =
-  'BMM Parts memasok komponen pneumatik dan machine vision Festo, SMC, Norgren, AirTAC, dan HIKRobot di Indonesia. Hubungi kami via WhatsApp atau email.';
+  'Otomasi pabrik satu pintu: program PLC, HMI, dan SCADA, panel kontrol dan pneumatik, serta pengadaan Festo, SMC, Norgren, AirTAC, dan HIKRobot.';
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://bmmparts.co.id'),
@@ -23,18 +24,18 @@ export const metadata: Metadata = {
     url: '/',
     siteName: 'BMM Parts',
     locale: 'id_ID',
-    images: [{ url: '/hero/og-image.jpg', width: 1200, height: 630, alt: 'BMM Parts' }],
+    images: [{ url: '/produk/og.jpg', width: 1200, height: 630, alt: 'BMM Parts' }],
   },
   twitter: {
     card: 'summary_large_image',
     title,
     description,
-    images: ['/hero/og-image.jpg'],
+    images: ['/produk/og.jpg'],
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#000000',
+  themeColor: '#090a0c',
   colorScheme: 'dark',
 };
 
