@@ -1,31 +1,61 @@
-import type { NextConfig } from "next";
+import type { NextConfig } from 'next';
+
+const isDev = process.env.NODE_ENV === 'development';
+
+// Public pages from the old shop. Send bookmarks and search results to the landing page.
+const retiredPaths = [
+  '/shop/:path*',
+  '/brands/:path*',
+  '/about',
+  '/contact',
+  '/privacy',
+  '/terms',
+  '/login',
+  '/checkout',
+  '/activity/:path*',
+  '/ref/:path*',
+];
+
+// 'unsafe-inline' is needed because Next.js inlines its bootstrap scripts, and nonces would
+// force the static page to render on every request. The page renders no user input.
+const contentSecurityPolicy = [
+  "default-src 'none'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  `connect-src 'self'${isDev ? ' ws:' : ''}`,
+  "manifest-src 'self'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+const securityHeaders = [
+  { key: 'Content-Security-Policy', value: contentSecurityPolicy },
+  { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+  {
+    key: 'Permissions-Policy',
+    value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  },
+];
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   images: {
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: 'ubixkxrftezweuqbbvch.supabase.co',
-        port: '',
-        pathname: '/storage/v1/object/sign/**', // optional but more secure
-      },
-    ],
-    // If you have other domains (e.g. old *.supabase.co, avatars, etc.)
-    // domains: ['example.com'], // deprecated in Next.js 13+, use remotePatterns instead
+    // The optimizer endpoint is public: only let it process the one image the page uses.
+    localPatterns: [{ pathname: '/hero/hero-tubing.webp', search: '' }],
+    qualities: [75],
   },
-  // SEO optimizations
-  poweredByHeader: false, // Remove X-Powered-By header for security
-  compress: true, // Enable gzip compression
-  // Ensure proper redirects for SEO
+  async headers() {
+    return [{ source: '/:path*', headers: securityHeaders }];
+  },
   async redirects() {
-    return [
-      // Add any necessary redirects here
-    ];
-  },
-  // Generate metadata for static export
-  generateBuildId: async () => {
-    // Use timestamp or version for cache busting
-    return `build-${Date.now()}`;
+    return retiredPaths.map((source) => ({ source, destination: '/', permanent: false }));
   },
 };
 
