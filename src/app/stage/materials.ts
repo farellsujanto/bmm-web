@@ -131,7 +131,7 @@ export function createMaterialFactory(envMap: THREE.Texture, screen: THREE.Textu
       emissiveIntensity: 1,
       envMapIntensity: 0.12,
     },
-    amberGlass: glass('#2b0c01', 0.8),
+    amberGlass: glass('#2b0c01', 0.8, { emissive: '#ff4a08', emissiveIntensity: 0 }),
     lensFront: glass('#000', 0.08, { specularColor: '#b9a4ff', roughness: 0.02 }),
     lensMid: glass('#7a3f9c', 0.55, { metalness: 1, roughness: 0.05 }),
     lensInner: glass('#1d6f86', 0.7, { metalness: 1, roughness: 0.04 }),
@@ -143,7 +143,7 @@ export function createMaterialFactory(envMap: THREE.Texture, screen: THREE.Textu
   };
 
   /** One set per product: each has its own baked occlusion and its own brightness. */
-  return (name: string, aoMap: THREE.Texture, brightness: { value: number }) => {
+  return (name: string, aoMap: THREE.Texture | null, brightness: { value: number }) => {
     const parameters = library[name];
     if (!parameters) throw new Error(`Unknown material: ${name}`);
     const material = new THREE.MeshPhysicalMaterial({ envMap, ...parameters });

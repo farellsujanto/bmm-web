@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createCables } from './cables';
+import { IDLE, machineAt, type MachineState } from './machine';
 import { createMaterialFactory, createStudio } from './materials';
 import { PRODUCTS, type Product, type Scene } from './products';
 
@@ -11,6 +13,8 @@ const FOV = 24;
 const LEVEL_DEPTH = 2.2;
 const DIMMED = 0.3;
 const RAD = Math.PI / 180;
+/** The piston rod in the cylinder model: axis height, radius, where it leaves the cap, stroke. */
+const ROD = { y: -0.664, radius: 0.165, start: 1.77, stroke: 0.62 };
 
 type Pose = { x: number; y: number; w: number; z: number; yaw: number; pitch: number; light: number };
 
@@ -21,6 +25,7 @@ type Actor = {
   size: THREE.Vector2;
   centre: THREE.Vector2;
   brightness: { value: number };
+  materials: Map<string, THREE.MeshPhysicalMaterial>;
   now: Pose;
   /** Extra turn from dragging; springs back once released. */
   spin: { yaw: number; pitch: number; vYaw: number; vPitch: number };
@@ -62,6 +67,81 @@ function measure(model: THREE.Object3D, product: Product) {
   const size = bounds.getSize(new THREE.Vector3());
   const centre = bounds.getCenter(new THREE.Vector3());
   return { size: new THREE.Vector2(size.x, size.y), centre: new THREE.Vector2(centre.x, centre.y) };
+}
+
+/**
+ * Cuts the piston rod out of the cylinder's steel parts so it can slide. Returns its handle, with
+ * enough extra shaft behind it to stay inside the barrel at full stroke. `material` carries no baked
+ * occlusion: the shadow of the cap must not travel out with the rod.
+ */
+function freeRod(model: THREE.Object3D, steel: THREE.Mesh, material: THREE.Material) {
+  model.updateMatrixWorld(true);
+  const position = steel.geometry.getAttribute('position');
+  const point = new THREE.Vector3();
+  const onRod = Array.from({ length: position.count }, (_, i) => {
+    point.fromBufferAttribute(position, i).applyMatrix4(steel.matrixWorld);
+    return point.x > ROD.start && Math.hypot(point.y - ROD.y, point.z) < ROD.radius + 0.01;
+  });
+  const fixed: number[] = [];
+  const moving: number[] = [];
+  const index = steel.geometry.index!;
+  for (let i = 0; i < index.count; i += 3) {
+    const face = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    (face.every((v) => onRod[v]) ? moving : fixed).push(...face);
+  }
+  const rodGeometry = steel.geometry.clone().setIndex(moving);
+  steel.geometry.setIndex(fixed);
+
+  const rod = new THREE.Group();
+  model.add(rod);
+  const tip = new THREE.Mesh(rodGeometry, material);
+  steel.matrixWorld.decompose(tip.position, tip.quaternion, tip.scale);
+  const shaftGeometry = new THREE.CylinderGeometry(ROD.radius, ROD.radius, 1, 48, 1, true);
+  const shaft = new THREE.Mesh(shaftGeometry, material);
+  shaft.rotation.z = Math.PI / 2;
+  shaft.position.set(ROD.start - 0.47, ROD.y, 0);
+  for (const mesh of [tip, shaft]) mesh.castShadow = mesh.receiveShadow = true;
+  rod.add(tip, shaft);
+  return {
+    rod,
+    dispose: () => {
+      rodGeometry.dispose();
+      shaftGeometry.dispose();
+      material.dispose();
+    },
+  };
+}
+
+/** The HMI picture, with its lamp panel driven by the machine: one row per step. */
+function createScreen(picture: HTMLImageElement) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1300;
+  canvas.height = 1010;
+  const context = canvas.getContext('2d')!;
+  context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.flipY = false;
+  texture.anisotropy = 8;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  let shown = '';
+  const show = (lamps: MachineState['lamps']) => {
+    if (shown === lamps.join()) return;
+    shown = lamps.join();
+    lamps.forEach((lit, row) => {
+      for (let column = 0; column < 6; column++) {
+        const x = 850 + column * 66;
+        const y = 120 + row * 78;
+        context.fillStyle = '#0a0d10';
+        context.fillRect(x - 20, y - 20, 40, 40);
+        context.fillStyle = lit ? '#ffc21f' : '#31363c';
+        context.beginPath();
+        context.arc(x, y, 17, 0, Math.PI * 2);
+        context.fill();
+      }
+    });
+    texture.needsUpdate = true;
+  };
+  return { texture, show };
 }
 
 /**
@@ -111,8 +191,8 @@ export async function createStage(
       return texture;
     };
 
-    const [screen, ...loaded] = await Promise.all([
-      loadTexture('/models/hmi-screen.svg'),
+    const [picture, ...loaded] = await Promise.all([
+      new THREE.ImageLoader().loadAsync('/models/hmi-screen.svg'),
       ...PRODUCTS.map((product) =>
         Promise.all([
           product,
@@ -122,17 +202,23 @@ export async function createStage(
       ),
     ]);
     signal.throwIfAborted();
-    screen.colorSpace = THREE.SRGBColorSpace;
-    const createMaterial = createMaterialFactory(envMap, screen);
+    const screen = createScreen(picture);
+    cleanups.push(() => screen.texture.dispose());
+    const createMaterial = createMaterialFactory(envMap, screen.texture);
+    let rod: THREE.Group | null = null;
 
     const actors: Actor[] = loaded.map(([product, { scene: model }, aoMap]) => {
       aoMap.channel = 1;
       const brightness = { value: 1 };
+      const materials: Actor['materials'] = new Map();
+      let steel: THREE.Mesh | null = null;
       model.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
         const name = (o.material as THREE.Material).name;
         const material = createMaterial(name, aoMap, brightness);
         o.material = material;
+        materials.set(name, material);
+        if (name === 'steel') steel = o;
         o.castShadow = o.receiveShadow = !material.transparent;
         cleanups.push(() => {
           o.geometry.dispose();
@@ -143,16 +229,43 @@ export async function createStage(
       group.rotation.order = 'XYZ';
       group.add(model);
       scene.add(group);
+      const outline = measure(model, product);
+      if (product.id === 'silinder' && steel) {
+        const freed = freeRod(model, steel, createMaterial('steel', null, brightness));
+        rod = freed.rod;
+        cleanups.push(freed.dispose);
+      }
       return {
         product,
         group,
-        ...measure(model, product),
+        ...outline,
         brightness,
+        materials,
         now: poseFor(product, initial),
         spin: { yaw: 0, pitch: 0, vYaw: 0, vPitch: 0 },
         rect: { left: 0, right: 0, top: 0, bottom: 0 },
       };
     });
+
+    const cables = createCables(
+      scene,
+      new Map(actors.map((actor) => [actor.product.id, actor])),
+      envMap,
+      cleanups,
+    );
+
+    /** Lights an indicator: `rest` is its steady glow, `signal` adds up to `peak`. */
+    const indicate = (id: string, name: string, rest: number, peak: number, signal: number) => {
+      const material = actors.find((a) => a.product.id === id)?.materials.get(name);
+      if (material) material.emissiveIntensity = rest + peak * signal;
+    };
+    const showMachine = (state: MachineState) => {
+      indicate('sensor', 'amberGlass', 0, 1.6, state.sensor);
+      indicate('kamera', 'led', 0.95, 5, state.camera);
+      indicate('plc', 'ledGreen', 0.7, 3, state.plc);
+      if (rod) rod.position.x = state.rod * ROD.stroke;
+      screen.show(state.lamps);
+    };
 
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     const pointer = new THREE.Vector2();
@@ -161,6 +274,7 @@ export async function createStage(
     let current = initial;
     let dragged: { actor: Actor; id: number; x: number; y: number } | null = null;
     let last = 0;
+    let machineTime = 0;
     let frame = 0;
     let onScreen = true;
 
@@ -256,7 +370,13 @@ export async function createStage(
           spin.pitch += spin.vPitch * dt;
         }
         place(actor, time);
+        actor.group.updateMatrixWorld();
       }
+      // Counts drawn time only, so the cycle resumes where it was after leaving the tab
+      machineTime += dt;
+      const state = still ? IDLE : machineAt(machineTime);
+      showMachine(state);
+      cables.update(dt, still, current, state.lines);
       renderer.render(scene, camera);
       if (!still) requestRender();
     };
