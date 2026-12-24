@@ -23,6 +23,17 @@ type Actor = {
 
 export type Stage = { setScene: (scene: Scene) => void; dispose: () => void };
 
+/** Drops every face with a corner that is not in `keep`, which has one entry per vertex. */
+function keepFaces(geometry: THREE.BufferGeometry, keep: boolean[]) {
+  const index = geometry.index!;
+  const kept: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const face = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    if (face.every((v) => keep[v])) kept.push(...face);
+  }
+  geometry.setIndex(kept);
+}
+
 /** The sensor model holds three sensors. Keeps the square one, which looks across the belt. */
 function keepSquareSensor(model: THREE.Object3D) {
   model.updateMatrixWorld(true);
@@ -38,13 +49,67 @@ function keepSquareSensor(model: THREE.Object3D) {
       point.applyAxisAngle(upright, -40 * RAD);
       return point.x > -0.6 && point.x < 0.9 && Math.abs(point.y) < 0.85 && Math.abs(point.z) < 0.45;
     });
-    const index = o.geometry.index!;
-    const kept: number[] = [];
-    for (let i = 0; i < index.count; i += 3) {
-      const face = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
-      if (face.every((v) => inside[v])) kept.push(...face);
+    keepFaces(o.geometry, inside);
+  });
+}
+
+/** Centre line of a tube in the tubing model, run on through its fittings. `k` counts from the top. */
+function tubeAxis(k: number) {
+  // Same numbers as tubing() in scripts/build_hero_models.py, then moved to the model's centre
+  const point = (x: number, y: number, z: number) =>
+    new THREE.Vector3(x - 0.035, z - 0.46 * k + 0.806, 0.34 * k - y - 0.814);
+  const spread = 1.12 * (1 - k * 0.06) + 0.1;
+  const start = point(-spread + k * 0.02, -0.3, -0.28);
+  const bend = point(-0.1 + k * 0.1, 0.62, 0.3);
+  const end = point(spread + k * 0.02, -0.18, 0.3);
+  const beyond = (tip: THREE.Vector3) => tip.clone().sub(bend).setLength(0.9).add(tip);
+  return [
+    beyond(start),
+    ...new THREE.QuadraticBezierCurve3(start, bend, end).getPoints(24),
+    beyond(end),
+  ];
+}
+
+/** The tubing model holds four tubes. Keeps the lower two, which feed the cylinder. */
+function keepConnectedTubes(model: THREE.Object3D) {
+  model.updateMatrixWorld(true);
+  const unused = tubeAxis(1);
+  const used = tubeAxis(2);
+  const point = new THREE.Vector3();
+  const nearest = new THREE.Vector3();
+  const segment = new THREE.Line3();
+  const distance = (axis: THREE.Vector3[]) => {
+    let least = Infinity;
+    for (let i = 1; i < axis.length; i++) {
+      segment.set(axis[i - 1], axis[i]).closestPointToPoint(point, true, nearest);
+      least = Math.min(least, nearest.distanceToSquared(point));
     }
-    o.geometry.setIndex(kept);
+    return least;
+  };
+  model.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const position = o.geometry.getAttribute('position');
+    const index = o.geometry.index!;
+    // Neighbouring fittings touch, so each connected piece goes as a whole, by majority
+    const parent = Array.from({ length: position.count }, (_, i) => i);
+    const root = (v: number) => {
+      while (parent[v] !== v) v = parent[v] = parent[parent[v]];
+      return v;
+    };
+    for (let i = 0; i < index.count; i += 3) {
+      const first = root(index.getX(i));
+      parent[root(index.getX(i + 1))] = first;
+      parent[root(index.getX(i + 2))] = first;
+    }
+    const votes = new Float32Array(position.count);
+    for (let i = 0; i < position.count; i++) {
+      point.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld);
+      votes[root(i)] += distance(used) < distance(unused) ? 1 : -1;
+    }
+    keepFaces(
+      o.geometry,
+      parent.map((_, i) => votes[root(i)] > 0),
+    );
   });
 }
 
@@ -167,6 +232,7 @@ export async function createStage(
     const actors: Actor[] = loaded.map(([product, { scene: model }, aoMap]) => {
       aoMap.channel = 1;
       if (product.id === 'sensor') keepSquareSensor(model);
+      if (product.id === 'tubing') keepConnectedTubes(model);
       const brightness = { value: 1 };
       const materials: Actor['materials'] = new Map();
       let steel: THREE.Mesh | null = null;

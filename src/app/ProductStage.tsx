@@ -1,10 +1,17 @@
 'use client';
 
-import Image from 'next/image';
+import Image, { type StaticImageData } from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import type { ServiceId } from './catalog';
 import type { Stage } from './stage/createStage';
 import type { Scene } from './stage/products';
+import all from './stage/stills/all.webp';
+import hardware from './stage/stills/hardware.webp';
+import procurement from './stage/stills/procurement.webp';
+import software from './stage/stills/software.webp';
+
+/** Imported, not linked from public/, so a new render gets a new URL and no cache keeps the old one. */
+const STILLS: Record<Scene, StaticImageData> = { all, software, hardware, procurement };
 
 /**
  * A working 3D inspection cell, framed for the chosen service. A still of the same view shows
@@ -59,16 +66,14 @@ export function ProductStage({ selected }: { selected: ServiceId | null }) {
   }, []);
 
   return (
-    <div className="stage-light relative min-h-0 flex-1 wide:absolute wide:inset-0">
+    <div className="stage-light relative -mt-17 min-h-0 flex-1 wide:absolute wide:inset-0 wide:mt-0">
       {/* The still stacks above the canvas even when faded out, so it must not catch the pointer */}
-      <div className="pointer-events-none @container-size absolute inset-x-4 inset-y-1 grid place-items-center wide:top-[11svh] wide:right-[calc(3vw+4.5rem)] wide:bottom-[5svh] wide:left-[38%]">
+      <div className="pointer-events-none @container-size absolute inset-x-6 top-17 bottom-5 grid place-items-center wide:top-[11svh] wide:right-[calc(3vw+4.5rem)] wide:bottom-[5svh] wide:left-[38%]">
         <div ref={box} className="@container-size relative aspect-[6/5] w-[min(100cqw,120cqh)]">
           {/* Reaches past the box on every side, so the belt can run out of the picture */}
           <Image
-            src={`/produk/lini-${live ? 'all' : scene}.webp`}
+            src={STILLS[live ? 'all' : scene]}
             alt="Sel inspeksi otomatis: kamera memindai part di konveyor, lalu silinder pneumatik mendorong part cacat ke bak"
-            width={1920}
-            height={1200}
             priority
             sizes="(min-width: 640px) 92vw, 160vw"
             className={`absolute top-[-10%] left-[-20%] h-auto w-[160%] max-w-none [mask-image:linear-gradient(to_right,transparent,#000_8%,#000_80%,transparent)] transition-opacity duration-700 ${live ? 'opacity-0' : ''}`}
