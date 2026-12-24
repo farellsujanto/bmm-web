@@ -4,11 +4,11 @@ import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import type { ServiceId } from './catalog';
 import type { Stage } from './stage/createStage';
-import { PRODUCTS, type Scene } from './stage/products';
+import type { Scene } from './stage/products';
 
 /**
- * 3D products that rearrange themselves around the chosen service. Photos in the same
- * arrangement show first, and stay if WebGL is unavailable or the visitor saves data.
+ * A working 3D inspection cell, framed for the chosen service. A still of the same view shows
+ * first, and stays if WebGL is unavailable or the visitor saves data.
  */
 export function ProductStage({ selected }: { selected: ServiceId | null }) {
   const scene: Scene = selected ?? 'all';
@@ -46,7 +46,7 @@ export function ProductStage({ selected }: { selected: ServiceId | null }) {
         setLive(true);
       })
       .catch((error) => {
-        if (!abort.signal.aborted) console.warn('3D stage unavailable, showing photos', error);
+        if (!abort.signal.aborted) console.warn('3D stage unavailable, showing a still', error);
       });
 
     return () => {
@@ -60,31 +60,19 @@ export function ProductStage({ selected }: { selected: ServiceId | null }) {
 
   return (
     <div className="stage-light relative min-h-0 flex-1 wide:absolute wide:inset-0">
-      {/* The photos stack above the canvas even when faded out, so they must not catch the pointer */}
+      {/* The still stacks above the canvas even when faded out, so it must not catch the pointer */}
       <div className="pointer-events-none @container-size absolute inset-x-4 inset-y-1 grid place-items-center wide:top-[11svh] wide:right-[calc(3vw+4.5rem)] wide:bottom-[5svh] wide:left-[38%]">
         <div ref={box} className="@container-size relative aspect-[6/5] w-[min(100cqw,120cqh)]">
-          {PRODUCTS.map((product) => {
-            const spot = product.spots[scene];
-            const largest = Math.max(...Object.values(product.spots).map((s) => s.w));
-            return (
-              <Image
-                key={product.id}
-                src={`/produk/${product.id}.webp`}
-                alt={product.alt}
-                width={product.width}
-                height={product.height}
-                priority
-                sizes={`(min-width: 640px) ${Math.round(largest * 0.57)}vw, ${largest}vw`}
-                className={`absolute top-0 left-0 h-auto max-w-none transition-[transform,filter,opacity] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${live ? 'opacity-0' : ''}`}
-                style={{
-                  width: `${largest}%`,
-                  zIndex: spot.z,
-                  filter: spot.dim ? 'brightness(0.4)' : 'brightness(1)',
-                  transform: `translate(${spot.x}cqw, ${spot.y}cqh) translate(-50%, -50%) scale(${spot.w / largest})`,
-                }}
-              />
-            );
-          })}
+          {/* Reaches past the box on every side, so the belt can run out of the picture */}
+          <Image
+            src={`/produk/lini-${live ? 'all' : scene}.webp`}
+            alt="Sel inspeksi otomatis: kamera memindai part di konveyor, lalu silinder pneumatik mendorong part cacat ke bak"
+            width={1920}
+            height={1200}
+            priority
+            sizes="(min-width: 640px) 92vw, 160vw"
+            className={`absolute top-[-10%] left-[-20%] h-auto w-[160%] max-w-none [mask-image:linear-gradient(to_right,transparent,#000_8%,#000_80%,transparent)] transition-opacity duration-700 ${live ? 'opacity-0' : ''}`}
+          />
         </div>
       </div>
       <div

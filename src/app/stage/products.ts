@@ -1,115 +1,67 @@
 import type { ServiceId } from '../catalog';
 
-/**
- * Centre x, centre y and width, in percent of the stage. `dim` steps back into the dark.
- * `yaw` and `pitch`, in degrees, override the pose the product was photographed in.
- */
-export type Spot = {
-  x: number;
-  y: number;
-  w: number;
-  z: number;
-  dim?: boolean;
-  yaw?: number;
-  pitch?: number;
-};
 export type Scene = 'all' | ServiceId;
+export const SCENES: Scene[] = ['all', 'software', 'hardware', 'procurement'];
 
-export type Product = {
-  id: string;
-  alt: string;
-  width: number;
-  height: number;
-  /** Resting pose of the 3D model, matched to the photo it replaces. */
-  yaw: number;
-  pitch: number;
-  roll?: number;
-  spots: Record<Scene, Spot>;
-};
+export type ProductId = 'hmi' | 'sensor' | 'tubing' | 'plc' | 'silinder' | 'kamera';
+type Vec3 = [x: number, y: number, z: number];
+
+/**
+ * Where each product is mounted in the inspection cell. The belt runs along +X with its surface
+ * at y = 0, and the viewer stands on the +Z side. Angles are in degrees.
+ */
+export type Product = { id: ProductId; at: Vec3; yaw: number; pitch: number; scale: number };
+
+/** Belt positions: under the camera, and in front of the cylinder. */
+export const CAMERA_X = -1.4;
+export const REJECT_X = 1.2;
+export const FLOOR = -2.05;
 
 export const PRODUCTS: Product[] = [
-  {
-    id: 'hmi',
-    alt: 'Layar HMI industri',
-    width: 1300,
-    height: 1242,
-    yaw: -42,
-    pitch: 5,
-    spots: {
-      all: { x: 72, y: 27, w: 42, z: 1 },
-      software: { x: 55, y: 42, w: 64, z: 3, yaw: -32 },
-      hardware: { x: 80, y: 22, w: 30, z: 1, dim: true },
-      procurement: { x: 50, y: 25, w: 28, z: 1 },
-    },
-  },
-  {
-    id: 'sensor',
-    alt: 'Sensor fotoelektrik',
-    width: 885,
-    height: 1300,
-    yaw: 0,
-    pitch: 14,
-    spots: {
-      all: { x: 12, y: 21, w: 17, z: 1 },
-      software: { x: 8, y: 14, w: 12, z: 1, dim: true },
-      hardware: { x: 9, y: 20, w: 16, z: 1, yaw: 12 },
-      procurement: { x: 17, y: 75, w: 20, z: 1, yaw: -8 },
-    },
-  },
-  {
-    id: 'tubing',
-    alt: 'Selang pneumatik dengan push-in fitting',
-    width: 1300,
-    height: 935,
-    yaw: 0,
-    pitch: 16,
-    spots: {
-      all: { x: 90, y: 63, w: 22, z: 1 },
-      software: { x: 94, y: 88, w: 15, z: 1, dim: true },
-      hardware: { x: 90, y: 54, w: 20, z: 1 },
-      procurement: { x: 84, y: 75, w: 29, z: 1, yaw: -10 },
-    },
-  },
-  {
-    id: 'plc',
-    alt: 'PLC dengan modul I/O pada rel DIN',
-    width: 1300,
-    height: 1077,
-    yaw: 34,
-    pitch: 15,
-    spots: {
-      all: { x: 38, y: 47, w: 58, z: 2 },
-      software: { x: 17, y: 80, w: 34, z: 4, yaw: 26 },
-      hardware: { x: 45, y: 41, w: 76, z: 2, yaw: 28 },
-      procurement: { x: 17, y: 25, w: 31, z: 1 },
-    },
-  },
-  {
-    id: 'silinder',
-    alt: 'Silinder pneumatik dengan solenoid valve',
-    width: 1300,
-    height: 973,
-    yaw: -33,
-    pitch: 20,
-    spots: {
-      all: { x: 71, y: 79, w: 42, z: 3 },
-      software: { x: 78, y: 91, w: 22, z: 1, dim: true },
-      hardware: { x: 74, y: 80, w: 44, z: 3, yaw: -26 },
-      procurement: { x: 84, y: 25, w: 31, z: 1 },
-    },
-  },
-  {
-    id: 'kamera',
-    alt: 'Kamera machine vision',
-    width: 1300,
-    height: 920,
-    yaw: -40,
-    pitch: 14,
-    spots: {
-      all: { x: 22, y: 83, w: 31, z: 4 },
-      software: { x: 52, y: 91, w: 24, z: 4 },
-      hardware: { x: 20, y: 86, w: 30, z: 4, yaw: -48 },
-      procurement: { x: 50, y: 75, w: 30, z: 1 },
-    },
-  },
+  { id: 'hmi', at: [2.1, 3.1, -3.8], yaw: 20, pitch: -4, scale: 0.9 },
+  // Looks across the belt, towards the viewer
+  { id: 'sensor', at: [CAMERA_X - 0.2, 0.36, -1.2], yaw: 50, pitch: 0, scale: 0.6 },
+  { id: 'tubing', at: [3.9, 0.7, -2.1], yaw: 10, pitch: 0, scale: 0.5 },
+  { id: 'plc', at: [-4.9, 2.6, -2.3], yaw: 0, pitch: 0, scale: 0.55 },
+  // Pushes towards the viewer, its rod level with the middle of a part
+  { id: 'silinder', at: [REJECT_X, 0.715, -1.91], yaw: -90, pitch: 0, scale: 0.55 },
+  // Looks straight down
+  { id: 'kamera', at: [CAMERA_X, 2.9, 0], yaw: 0, pitch: 90, scale: 0.45 },
 ];
+
+/**
+ * How a service is framed: the point looked at, the width of the view in world units, where the
+ * viewer stands (degrees), and the products that stay fully lit.
+ */
+export type View = { target: Vec3; width: number; yaw: number; pitch: number; lit: ProductId[] };
+
+export const VIEWS: Record<Scene, View> = {
+  all: {
+    target: [-0.3, 0.7, -0.9],
+    width: 10.4,
+    yaw: 30,
+    pitch: 20,
+    lit: ['hmi', 'sensor', 'tubing', 'plc', 'silinder', 'kamera'],
+  },
+  software: {
+    target: [-0.7, 1.9, -1.9],
+    width: 8.8,
+    yaw: 20,
+    pitch: 13,
+    lit: ['hmi', 'plc', 'kamera'],
+  },
+  hardware: {
+    target: [-0.7, 1.1, -1.2],
+    width: 9,
+    yaw: 36,
+    pitch: 18,
+    lit: ['sensor', 'plc', 'silinder', 'kamera', 'tubing'],
+  },
+  procurement: {
+    target: [0.8, 0.8, -0.9],
+    width: 7.8,
+    yaw: 38,
+    pitch: 24,
+    lit: ['sensor', 'silinder', 'tubing', 'kamera'],
+  },
+};
